@@ -1,0 +1,398 @@
+name: stoat
+
+services:
+  # MongoDB: Database
+  database:
+    image: docker.io/mongo
+    restart: always
+    volumes:
+      - ./data/db:/data/db
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 10s
+
+  # Redis: Event message broker & KV store
+  redis:
+    image: docker.io/eqalpha/keydb
+    restart: always
+
+  # RabbitMQ: Internal message broker
+  rabbit:
+    image: docker.io/rabbitmq:4
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: rabbituser
+      RABBITMQ_DEFAULT_PASS: rabbitpass
+    volumes:
+      - ./data/rabbit:/var/lib/rabbitmq
+    healthcheck:
+      test: rabbitmq-diagnostics -q ping
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # MinIO: S3-compatible storage server
+  minio:
+    image: docker.io/minio/minio
+    command: server /data
+    volumes:
+      - ./data/minio:/data
+    environment:
+      MINIO_ROOT_USER: minioautumn
+      MINIO_ROOT_PASSWORD: minioautumn
+      MINIO_DOMAIN: minio
+    networks:
+      default:
+        aliases:
+          - revolt-uploads.minio
+          # legacy support:
+          - attachments.minio
+          - avatars.minio
+          - backgrounds.minio
+          - icons.minio
+          - banners.minio
+          - emojis.minio
+    restart: always
+
+  # Caddy: Web server
+  caddy:
+    image: docker.io/caddy
+    restart: always
+    env_file: .env.web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - ./data/caddy-data:/data
+      - ./data/caddy-config:/config
+      - ../for-web/packages/client/scripts/assets_fallback/badges:/var/www/badges
+    networks:
+      default:
+        aliases:
+         - "${STOAT_DOMAIN:-caddy}"
+
+  # API server
+  api:
+    build:
+      context: /root/stoatchat
+      dockerfile: crates/delta/Dockerfile
+    env_file:
+      - secrets.env
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbit:
+        condition: service_healthy
+    environment:
+      - REVOLT_SECURITY_CAPTCHA_HCAPTCHA_KEY=${REVOLT_SECURITY_CAPTCHA_HCAPTCHA_KEY}
+      - REVOLT_SECURITY_CAPTCHA_HCAPTCHA_SITEKEY=7032806a-179c-4192-bfc0-7b36280496d6
+      - REVOLT_EMAIL_TEMPLATES_VERIFY_EMAIL=/templates/verify_email.html
+      - REVOLT_EMAIL_TEMPLATES_PASSWORD_RESET=/templates/password_reset.html
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+      - type: bind
+        source: ./templates
+        target: /templates
+    restart: always
+
+  # Events service
+  events:
+    image: ghcr.io/stoatchat/events:v0.11.1
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+    restart: always
+
+  # File server
+  autumn:
+    image: ghcr.io/stoatchat/file-server:v0.11.1
+    depends_on:
+      database:
+        condition: service_healthy
+      createbuckets:
+        condition: service_started
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+    restart: always
+
+  # Metadata and image proxy
+  january:
+    image: ghcr.io/stoatchat/proxy:v0.11.1
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+    restart: always
+
+  # Tenor proxy
+  gifbox:
+    image: ghcr.io/stoatchat/gifbox:v0.11.1
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+    restart: always
+
+  # Regular task daemon
+  crond:
+    image: ghcr.io/stoatchat/crond:v0.11.1
+    depends_on:
+      database:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+    restart: always
+
+  # Push notification daemon
+  pushd:
+    image: ghcr.io/stoatchat/pushd:v0.11.1
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      rabbit:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+    restart: always
+
+   # Voice ingress daemon
+  voice-ingress:
+    image: ghcr.io/stoatchat/voice-ingress:v0.11.1
+    restart: always
+    depends_on:
+      database:
+        condition: service_healthy
+      rabbit:
+        condition: service_healthy
+    volumes:
+      - type: bind
+        source: ./Revolt.toml
+        target: /Revolt.toml
+
+  livekit:
+    image: ghcr.io/stoatchat/livekit-server:v1.9.6
+    depends_on:
+      redis:
+        condition: service_started
+    command: --config /etc/livekit.yml
+    ports:
+      - "7881:7881"
+      - "50000-50100:50000-50100/udp"
+    restart: always
+    volumes:
+      - type: bind
+        source: ./livekit.yml
+        target: /etc/livekit.yml
+
+  # Create buckets for minio.
+  createbuckets:
+    image: docker.io/minio/mc
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      while ! /usr/bin/mc ready minio; do
+        /usr/bin/mc alias set minio http://minio:9000 minioautumn minioautumn;
+        echo 'Waiting minio...' && sleep 1;
+      done;
+      /usr/bin/mc mb minio/revolt-uploads;
+      exit 0;
+      "
+
+  # Spotify Now Playing Microservice
+  spotify-now-playing:
+    build:
+      context: ./services/spotify-now-playing
+    restart: always
+    env_file:
+      - secrets.env
+    environment:
+      - SPOTIFY_CLIENT_ID=1c3e239518c74651a4e758e37be6947d
+      - SPOTIFY_CLIENT_SECRET=bf260431ad614924ada02bdfafc0d3b3
+      - SPOTIFY_REDIRECT_URI=https://gangio.pro/api/spotify/callback
+      - MONGODB_URI=mongodb://database:27017/revolt
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Steam Now Playing Microservice
+  steam-now-playing:
+    build:
+      context: ./services/steam-now-playing
+    restart: always
+    env_file:
+      - secrets.env
+    environment:
+      - STEAM_CALLBACK_URL=https://gangio.pro/api/steam/callback
+      - STEAM_REALM=https://gangio.pro
+      - MONGODB_URI=mongodb://database:27017/revolt
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Discover Microservice
+  discover:
+    build:
+      context: ./services/discover
+    restart: always
+    env_file:
+      - secrets.env
+    environment:
+      - MONGODB_URI=mongodb://database:27017/revolt
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Anime Now Watching Microservice
+  anime-now-watching:
+    build:
+      context: ./services/anime-now-watching
+    restart: always
+    env_file:
+      - secrets.env
+    environment:
+      - MONGODB_URI=mongodb://database:27017/revolt
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Roles Bot
+  roles-bot:
+    build:
+      context: ./services/bots/roles-bot
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      - API_URL=http://api:14702
+      - BOT_TOKEN=${ROLES_BOT_TOKEN}
+    volumes:
+      - ./data/roles-bot:/data
+    depends_on:
+      api:
+        condition: service_started
+      events:
+        condition: service_started
+
+  # AutoMod (Moderation Bot)
+  automod-api:
+    build:
+      context: /root/AutoMod
+      dockerfile: ./packages/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      - BOT_API_TOKEN=${AUTOMOD_INTERNAL_API_TOKEN}
+      - DB_URL=mongodb://database:27017/automod
+      - REDIS_URL=redis://redis:6379
+    expose:
+      - 9000
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  automod-bot:
+    build:
+      context: /root/AutoMod
+      dockerfile: ./packages/bot/Dockerfile
+    restart: unless-stopped
+    environment:
+      - DB_URL=mongodb://database:27017/automod
+      - BOT_TOKEN=${AUTOMOD_BOT_TOKEN}
+      - BOT_OWNERS=${AUTOMOD_BOT_OWNERS}
+      - NODE_ENV=production
+      - API_WS_URL=ws://automod-api:9000/internal/ws
+      - API_WS_TOKEN=${AUTOMOD_INTERNAL_API_TOKEN}
+      - STOAT_API_URL=http://api:14702/0.8
+      - BOT_PREFIX=/
+      - BOT_STATUS=AutoMod || Gangio AutoMod
+      - BOT_STATUS_INTERVAL=60
+    depends_on:
+      database:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      api:
+        condition: service_started
+      automod-api:
+        condition: service_started
+
+  # Web App
+  web:
+    image: ghcr.io/gangio-app/web:latest
+    restart: always
+    env_file: .env.web
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
+  # Admin & Moderation Panel (hidden)
+  admin-panel:
+    build:
+      context: ./services/admin-panel
+    restart: always
+    environment:
+      - MONGODB_URI=mongodb://database:27017
+      - ADMIN_SECRET=9d06e1cd723234982ab295f9c0a66c51
+      - SUPER_ADMIN_IDS=01KKXHS5HN7R9EBBF1QGJFX6RP
+      - SESSION_SECRET=a7f3e2d1c8b9405682e9f1a0d7c3b5e4
+      - PORT=3200
+    volumes:
+      - ./services/admin-panel:/app
+      - /app/node_modules
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../for-web/packages/client/scripts/assets_fallback/badges:/app/public/assets/badges
+    depends_on:
+      database:
+        condition: service_healthy
+
+  # Call API Service
+  call-api:
+    build:
+      context: ./services/call-api
+    restart: always
+    environment:
+      - MONGODB_URI=mongodb://database:27017/revolt
+      - RABBITMQ_URL=amqp://rabbituser:rabbitpass@rabbit
+      - LIVEKIT_API_KEY=3e9e7bb13d53
+      - LIVEKIT_API_SECRET=c39c60d951180f2ac8ede5981fb3dccf48b8a2382e9e5153
+      - PORT=3300
+    depends_on:
+      database:
+        condition: service_healthy
+      rabbit:
+        condition: service_healthy
+
+  # Automatic Updates (Watchtower)
+  watchtower:
+    image: containrrr/watchtower
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - DOCKER_API_VERSION=1.40
+    command: --interval 120 --cleanup --label-enable --include-restarting
+    restart: always

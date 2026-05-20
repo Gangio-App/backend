@@ -1,0 +1,13 @@
+{
+  "name": "discover",
+  "version": "1.0.0",
+  "description": "Server discovery microservice for Gangio",
+  "main": "index.js",
+  "license": "ISC",
+  "dependencies": {
+    "cors": "^2.8.6",
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
+    "mongoose": "^9.3.0"
+  }
+}

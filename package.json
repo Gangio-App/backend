@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "mongodb": "^7.1.0",
+    "ulid": "^3.0.2"
+  }
+}

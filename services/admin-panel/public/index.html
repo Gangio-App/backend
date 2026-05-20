@@ -1,0 +1,1566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gangio Control</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="./assets/app.css">
+</head>
+<body>
+  <!-- LOGIN SCREEN -->
+  <div id="login-screen">
+    <div class="login-card">
+      <h1>⚡ Gangio Control</h1>
+      <p>Admin & Moderation Panel — Authorized Access Only</p>
+      <div class="input-group">
+        <label>Email Address</label>
+        <input type="email" id="login-email" placeholder="Your Gangio account email" autocomplete="email">
+      </div>
+      <div class="input-group">
+        <label>Password</label>
+        <input type="password" id="login-password" placeholder="Your Gangio password" autocomplete="current-password">
+      </div>
+      <button class="btn btn-primary" style="width:100%;margin-top:8px" onclick="handleLogin()">Sign In</button>
+      <p id="login-error" style="color:var(--danger);margin-top:16px;margin-bottom:0;font-size:13px;display:none"></p>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="app">
+    <!-- HEADER -->
+    <header class="header">
+      <div class="header-left">
+        <span class="header-logo">⚡ Gangio Control</span>
+        <span class="header-breadcrumb" id="breadcrumb"></span>
+      </div>
+      <div class="header-right">
+        <div class="header-user">
+          <span id="header-username"></span>
+          <span class="role-tag" id="header-role"></span>
+        </div>
+        <select class="lang-selector" onchange="setLanguage(this.value)" id="lang-selector">
+          <option value="en">English</option>
+          <option value="tr">Türkçe</option>
+        </select>
+        <button class="btn btn-outline btn-sm" onclick="handleLogout()" id="logout-btn">Logout</button>
+      </div>
+    </header>
+
+    <!-- SIDEBAR -->
+    <nav class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-section-title" id="t-overview">Overview</div>
+        <div class="nav-item active" data-page="dashboard" onclick="navigateTo('dashboard')">
+          <span class="icon">📊</span> <span id="t-dashboard">Dashboard</span>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title" id="t-moderation">Moderation</div>
+        <div class="nav-item" data-page="reports" onclick="navigateTo('reports')">
+          <span class="icon">🚩</span> <span id="t-reports">Reports</span>
+          <span class="badge-count" id="pending-reports-badge" style="display:none">0</span>
+        </div>
+        <div class="nav-item" data-page="users" onclick="navigateTo('users')">
+          <span class="icon">👥</span> <span id="t-users">Users</span>
+        </div>
+        <div class="nav-item" data-page="servers" onclick="navigateTo('servers')">
+          <span class="icon">🏠</span> <span id="t-servers">Servers</span>
+        </div>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-section-title" id="t-administration">Administration</div>
+        <div class="nav-item" data-page="badges" onclick="navigateTo('badges')">
+          <span class="icon">🏅</span> <span id="t-badges">Badges</span>
+        </div>
+        <div class="nav-item" data-page="referrals" onclick="navigateTo('referrals')">
+          <span class="icon">🤝</span> <span id="t-referrals">Referrals</span>
+        </div>
+        <div class="nav-item" data-page="audit" onclick="navigateTo('audit')">
+          <span class="icon">📝</span> <span id="t-audit">Audit Log</span>
+        </div>
+      </div>
+      <div class="sidebar-section" id="super-admin-section" style="display:none">
+        <div class="sidebar-section-title" id="t-system-controls">System Controls</div>
+        <div class="nav-item" data-page="system" onclick="navigateTo('system')">
+          <span class="icon">💻</span> <span id="t-system">Server Status</span>
+        </div>
+      </div>
+    </nav>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content" id="main-content"></main>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <!-- MODAL -->
+  <div class="modal-overlay" id="modal-overlay">
+    <div class="modal" id="modal-content"></div>
+  </div>
+
+<script>
+// ==================== STATE ====================
+const state = {
+  currentPage: 'dashboard',
+  user: null,
+  badges: [],
+  language: localStorage.getItem('admin_lang') || 'en'
+};
+
+const translations = {
+  en: {
+    dashboard: 'Dashboard',
+    reports: 'Reports',
+    users: 'Users',
+    servers: 'Servers',
+    badges: 'Badges',
+    audit: 'Audit Log',
+    system: 'Server Status',
+    logout: 'Logout',
+    overview: 'Overview',
+    moderation: 'Moderation',
+    administration: 'Administration',
+    system_controls: 'System Controls',
+    authorized_only: 'Admin & Moderation Panel — Authorized Access Only',
+    email: 'Email Address',
+    password: 'Password',
+    sign_in: 'Sign In',
+    loading: 'Loading...',
+    apply: 'Apply',
+    cancel: 'Cancel',
+    save: 'Save Changes'
+  },
+  tr: {
+    dashboard: 'Panel',
+    reports: 'Raporlar',
+    users: 'Kullanıcılar',
+    servers: 'Sunucular',
+    badges: 'Rozetler',
+    audit: 'Denetim Kaydı',
+    system: 'Sunucu Durumu',
+    logout: 'Çıkış Yap',
+    overview: 'Genel Bakış',
+    moderation: 'Moderasyon',
+    administration: 'Yönetim',
+    system_controls: 'Sistem Kontrolleri',
+    authorized_only: 'Admin ve Moderasyon Paneli — Sadece Yetkili Erişimi',
+    email: 'E-posta Adresi',
+    password: 'Şifre',
+    sign_in: 'Giriş Yap',
+    loading: 'Yükleniyor...',
+    apply: 'Uygula',
+    cancel: 'İptal',
+    save: 'Değişiklikleri Kaydet'
+  }
+};
+
+function t(key) {
+  return translations[state.language][key] || key;
+}
+
+function setLanguage(lang) {
+  state.language = lang;
+  localStorage.setItem('admin_lang', lang);
+  location.reload(); // Quickest way to re-render everything
+}
+
+// ==================== API ====================
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...options.headers },
+    ...options,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Request failed' }));
+    throw new Error(err.error || 'Request failed');
+  }
+  return res.json();
+}
+
+// ==================== AUTH ====================
+async function handleLogin() {
+  const email = document.getElementById('login-email').value;
+  const password = document.getElementById('login-password').value;
+  const errEl = document.getElementById('login-error');
+  
+  try {
+    errEl.style.display = 'none';
+    const data = await api('./api/auth/login', {
+      method: 'POST',
+      body: { email, password },
+    });
+    state.user = data.user;
+    showApp();
+  } catch (err) {
+    errEl.textContent = err.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function handleLogout() {
+  await api('./api/auth/logout', { method: 'POST' }).catch(() => {});
+  state.user = null;
+  document.getElementById('app').classList.remove('active');
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
+async function checkAuth() {
+  try {
+    const data = await api('./api/auth/me');
+    state.user = data;
+    showApp();
+  } catch {
+    document.getElementById('login-screen').style.display = 'flex';
+  }
+}
+
+async function showApp() {
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('app').classList.add('active');
+  document.getElementById('header-username').textContent = state.user.username;
+  document.getElementById('header-role').textContent = state.user.role === 'super_admin' ? 'Super Admin' : state.user.role === 'admin' ? 'Admin' : 'Moderator';
+  document.getElementById('super-admin-section').style.display = state.user.role === 'super_admin' ? 'block' : 'none';
+  
+  // Load badges once on app start
+  try {
+    const data = await api('./api/badges');
+    state.badges = data.badges;
+  } catch (err) {
+    console.error('Failed to load badges', err);
+  }
+
+  navigateTo('dashboard');
+}
+
+// ==================== NAVIGATION ====================
+function navigateTo(page) {
+  state.currentPage = page;
+  document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+  document.querySelector(`[data-page="${page}"]`)?.classList.add('active');
+  
+  const renderers = { dashboard: renderDashboard, users: renderUsers, reports: renderReports, servers: renderServers, badges: renderBadges, referrals: renderReferrals, audit: renderAudit, system: renderSystem };
+  if (renderers[page]) renderers[page]();
+}
+
+function setBreadcrumb(text) {
+  document.getElementById('breadcrumb').textContent = text ? `/ ${text}` : '';
+}
+
+// ==================== TOAST ====================
+function showToast(message, type = 'info') {
+  const container = document.getElementById('toast-container');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+  setTimeout(() => { toast.style.animation = 'fadeOut 0.3s ease forwards'; setTimeout(() => toast.remove(), 300); }, 3000);
+}
+
+// ==================== MODAL ====================
+function showModal(html) {
+  document.getElementById('modal-content').innerHTML = html;
+  document.getElementById('modal-overlay').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('active');
+}
+
+document.getElementById('modal-overlay').addEventListener('click', (e) => {
+  if (e.target === e.currentTarget) closeModal();
+});
+
+// ==================== HELPERS ====================
+function copyToClipboard(text, e) {
+  if (e) {
+    e.stopPropagation();
+  }
+  navigator.clipboard.writeText(text).then(() => {
+    showToast('Copied to clipboard', 'info');
+  });
+}
+
+function formatDate(d) {
+  if (!d) return 'N/A';
+  try { return new Date(d).toLocaleString(); } catch { return String(d); }
+}
+
+function parseBadges(val) {
+  const badges = [];
+  state.badges.forEach(b => {
+    if (val & b.bit) badges.push(b);
+  });
+  return badges;
+}
+
+function renderBadgeTags(val) {
+  return parseBadges(val).map(b => `<span class="user-badge ${b.css_class}">${b.name}</span>`).join('');
+}
+
+function parseFlags(val) {
+  const flags = [];
+  if (val & 1) flags.push({name:'Suspended', class:'suspended'});
+  if (val & 2) flags.push({name:'Deleted', class:'deleted'});
+  if (val & 4) flags.push({name:'Banned', class:'banned'});
+  if (val & 8) flags.push({name:'Spam', class:'spam'});
+  return flags;
+}
+
+function renderFlags(val, privileged) {
+  let html = parseFlags(val).map(f => `<span class="flag-tag ${f.class}">${f.name}</span>`).join('');
+  if (privileged) html += `<span class="flag-tag privileged">Privileged</span>`;
+  return html || '<span style="color:var(--text-muted)">None</span>';
+}
+
+function truncate(str, len = 30) {
+  if (!str) return '';
+  return str.length > len ? str.slice(0, len) + '...' : str;
+}
+
+// ==================== DASHBOARD ====================
+async function renderDashboard() {
+  setBreadcrumb('Dashboard');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = '<div class="loading-spinner"></div>';
+
+  try {
+    const stats = await api('./api/stats');
+    state.stats = stats;
+
+    // Update pending reports badge
+    const badge = document.getElementById('pending-reports-badge');
+    if (stats.pendingReports > 0) {
+      badge.textContent = stats.pendingReports;
+      badge.style.display = 'inline';
+    } else {
+      badge.style.display = 'none';
+    }
+
+    mc.innerHTML = `
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Dashboard</h1>
+          <div class="page-subtitle">Platform overview and quick stats</div>
+        </div>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card accent">
+          <div class="stat-label">Total Users</div>
+          <div class="stat-value">${stats.users}</div>
+        </div>
+        <div class="stat-card info">
+          <div class="stat-label">Servers</div>
+          <div class="stat-value">${stats.servers}</div>
+        </div>
+        <div class="stat-card success">
+          <div class="stat-label">Messages</div>
+          <div class="stat-value">${stats.messages.toLocaleString()}</div>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-label">Active Sessions</div>
+          <div class="stat-value">${stats.onlineSessions}</div>
+        </div>
+        <div class="stat-card ${stats.pendingReports > 0 ? 'danger' : 'success'}">
+          <div class="stat-label">Pending Reports</div>
+          <div class="stat-value">${stats.pendingReports}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Reports</div>
+          <div class="stat-value">${stats.reports}</div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-label">Bans</div>
+          <div class="stat-value">${stats.bans}</div>
+        </div>
+        <div class="stat-card info">
+          <div class="stat-label">Channels</div>
+          <div class="stat-value">${stats.channels}</div>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    mc.innerHTML = `<div class="empty-state"><h3>Error loading dashboard</h3><p>${err.message}</p></div>`;
+  }
+}
+
+// ==================== USERS ====================
+let usersPage = 1;
+let usersSearch = '';
+let usersFilter = '';
+
+async function renderUsers(page = 1, search = '', filter = '') {
+  setBreadcrumb('Users');
+  usersPage = page;
+  usersSearch = search;
+  usersFilter = filter;
+  const mc = document.getElementById('main-content');
+
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Users</h1>
+        <div class="page-subtitle">Manage platform users</div>
+      </div>
+    </div>
+    <div class="table-controls">
+      <input class="search-input" placeholder="Search by username or user ID..." value="${search}" 
+        oninput="clearTimeout(window._usrSrch); window._usrSrch=setTimeout(()=>renderUsers(1, this.value, usersFilter), 400)">
+      <select class="filter-select" onchange="renderUsers(1, usersSearch, this.value)">
+        <option value="" ${filter===''?'selected':''}>All Users</option>
+        <option value="banned" ${filter==='banned'?'selected':''}>Banned</option>
+        <option value="suspended" ${filter==='suspended'?'selected':''}>Suspended</option>
+        <option value="bots" ${filter==='bots'?'selected':''}>Bots</option>
+        <option value="privileged" ${filter==='privileged'?'selected':''}>Privileged</option>
+      </select>
+    </div>
+    <div id="users-table"><div class="loading-spinner"></div></div>
+  `;
+
+  try {
+    const data = await api(`./api/users?page=${page}&limit=25&search=${encodeURIComponent(search)}&filter=${filter}`);
+    const tbody = data.users.map(u => `
+      <tr onclick="viewUser('${u._id}')">
+        <td><span class="mono">${u._id}</span></td>
+        <td><strong>${u.display_name || u.username}</strong> <span style="color:var(--text-muted)">#${u.discriminator}</span></td>
+        <td>${u.email}</td>
+        <td>${renderFlags(u.flags || 0, u.privileged)}</td>
+        <td>${renderBadgeTags(u.badges || 0) || '<span style="color:var(--text-muted)">—</span>'}</td>
+        <td>${u.bot ? '<span class="status-badge created">Bot</span>' : u.verified ? '<span class="status-badge verified">Verified</span>' : '<span style="color:var(--text-muted)">—</span>'}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('users-table').innerHTML = `
+      <table class="data-table">
+        <thead><tr>
+          <th>ID</th><th>Username</th><th>Email</th><th>Status</th><th>Badges</th><th>Type</th>
+        </tr></thead>
+        <tbody>${tbody || '<tr><td colspan="6"><div class="empty-state"><h3>No users found</h3></div></td></tr>'}</tbody>
+      </table>
+      ${renderPagination(data.total, data.page, data.limit, 'renderUsers', `'${search}','${filter}'`)}
+    `;
+  } catch (err) {
+    document.getElementById('users-table').innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+async function viewUser(id) {
+  setBreadcrumb('Users / Detail');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = '<div class="loading-spinner"></div>';
+
+  try {
+    const data = await api(`./api/users/${id}`);
+    const u = data.user;
+    const a = data.account;
+
+    mc.innerHTML = `
+      <div class="detail-header">
+        <button class="detail-back" onclick="renderUsers(usersPage, usersSearch, usersFilter)">← Back to Users</button>
+        <h1 class="page-title">${u.display_name || u.username}#${u.discriminator}</h1>
+      </div>
+
+      <div class="btn-group" style="margin-bottom:24px">
+        <button class="btn btn-primary btn-sm" onclick="showBadgeModal('${u._id}', ${u.badges||0})">🏅 Edit Badges</button>
+        <button class="btn btn-outline btn-sm" onclick="showEditUserModal('${u._id}')">✏️ Edit User</button>
+        ${!(u.flags & 4) ? `<button class="btn btn-danger btn-sm" onclick="banUser('${u._id}')">🚫 Ban</button>` : `<button class="btn btn-success btn-sm" onclick="unbanUser('${u._id}')">✅ Unban</button>`}
+        ${!(u.flags & 1) ? `<button class="btn btn-outline btn-sm" onclick="suspendUser('${u._id}')" style="border-color:var(--warning);color:var(--warning)">⏸ Suspend</button>` : `<button class="btn btn-outline btn-sm" onclick="unsuspendUser('${u._id}')" style="border-color:var(--success);color:var(--success)">▶ Unsuspend</button>`}
+        <button class="btn btn-outline btn-sm" onclick="revokeAllSessions('${u._id}')">🔑 Revoke Sessions</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteUser('${u._id}')">🗑 Delete User</button>
+      </div>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <h3>User Info</h3>
+          <div class="info-row"><span class="info-label">ID</span><span class="info-value mono">${u._id}</span></div>
+          <div class="info-row"><span class="info-label">Username</span><span class="info-value">${u.username}#${u.discriminator}</span></div>
+          <div class="info-row"><span class="info-label">Display Name</span><span class="info-value">${u.display_name || '—'}</span></div>
+          <div class="info-row"><span class="info-label">Privileged</span><span class="info-value">${u.privileged ? '✅ Yes' : '❌ No'}</span></div>
+          <div class="info-row"><span class="info-label">Bot</span><span class="info-value">${u.bot ? `✅ Owner: ${u.bot.owner}` : '❌ No'}</span></div>
+        </div>
+        <div class="info-card">
+          <h3>Account</h3>
+          <div class="info-row"><span class="info-label">Email</span><span class="info-value">${a.email || 'N/A'}</span></div>
+          <div class="info-row"><span class="info-label">Verified</span><span class="info-value">${a.verification?.status === 'Verified' ? '✅' : '❌'}</span></div>
+          <div class="info-row"><span class="info-label">Disabled</span><span class="info-value">${a.disabled ? '🔴 Yes' : '🟢 No'}</span></div>
+          <div class="info-row"><span class="info-label">MFA</span><span class="info-value">${a.mfa?.totp_token?.status === 'Enabled' ? '✅ TOTP' : '❌ None'}</span></div>
+        </div>
+        <div class="info-card">
+          <h3>Flags & Badges</h3>
+          <div class="info-row"><span class="info-label">Flags (${u.flags||0})</span><span class="info-value">${renderFlags(u.flags||0, u.privileged)}</span></div>
+          <div class="info-row" style="flex-direction:column;gap:8px"><span class="info-label">Badges (${u.badges||0})</span><div>${renderBadgeTags(u.badges||0) || '<span style="color:var(--text-muted)">None</span>'}</div></div>
+        </div>
+        <div class="info-card">
+          <h3>Profile</h3>
+          <div class="info-row" style="flex-direction:column;align-items:center;margin-bottom:12px;width:100%">
+            ${u.profile?.background?._id || typeof u.profile?.background === 'string' ? `<img src="https://gangio.pro/autumn/backgrounds/${u.profile?.background?._id || u.profile?.background}" style="width:100%;height:80px;border-radius:4px;object-fit:cover;margin-bottom:8px">` : ''}
+            ${u.avatar?._id || typeof u.avatar === 'string' ? `<img src="https://gangio.pro/autumn/avatars/${u.avatar?._id || u.avatar}" style="width:64px;height:64px;border-radius:50%;object-fit:cover;margin-top:-40px;border:3px solid var(--bg-secondary)">` : '<div style="color:var(--text-muted);font-size:13px;margin-bottom:8px">No Avatar</div>'}
+          </div>
+          <div class="info-row"><span class="info-label">Bio</span><span class="info-value">${truncate(u.profile?.content, 100) || '—'}</span></div>
+          <div class="info-row"><span class="info-label">Status</span><span class="info-value">${u.status?.text || '—'} ${u.status?.presence ? `(${u.status.presence})` : ''}</span></div>
+        </div>
+      </div>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <h3>Sessions (${data.sessions.length})</h3>
+          ${data.sessions.length ? data.sessions.map(s => `
+            <div class="info-row">
+              <span class="info-label">${s.name || 'Unknown'}</span>
+              <span class="info-value mono">${s._id?.slice(0,12)}...</span>
+            </div>
+          `).join('') : '<div style="color:var(--text-muted);font-size:13px">No active sessions</div>'}
+        </div>
+        <div class="info-card">
+          <h3>Server Memberships (${data.serverMemberships.length})</h3>
+          ${data.serverMemberships.slice(0,15).map(m => `
+            <div class="info-row" onclick="viewServer('${m._id.server}')" style="cursor:pointer;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 8px;border-bottom:1px solid rgba(42,42,68,0.4)">
+              <strong>${m.serverName}</strong>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="info-value mono" style="color:var(--text-muted)">${m._id.server}</span>
+                <button class="btn-icon" style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:12px" onclick="copyToClipboard('${m._id.server}', event)" title="Copy ID">📋</button>
+              </div>
+            </div>
+          `).join('') || '<div style="color:var(--text-muted);font-size:13px">No server memberships</div>'}
+          ${data.serverMemberships.length > 15 ? `<div style="color:var(--text-muted);font-size:12px;margin-top:8px">...and ${data.serverMemberships.length - 15} more</div>` : ''}
+        </div>
+        <div class="info-card">
+          <h3>Reports Involving User (${data.reports.length})</h3>
+          ${data.reports.map(r => `
+            <div class="info-row" onclick="viewReport('${r._id}')" style="cursor:pointer">
+              <span class="info-label">${r.content?.type} - ${r.content?.report_reason || 'N/A'}</span>
+              <span class="status-badge ${(r.status||'created').toLowerCase()}">${r.status || 'Created'}</span>
+            </div>
+          `).join('') || '<div style="color:var(--text-muted);font-size:13px">No reports</div>'}
+        </div>
+        <div class="info-card">
+          <h3>Server Bans (${data.bans.length})</h3>
+          ${data.bans.map(b => `
+            <div class="info-row">
+              <span class="info-value mono">${b._id.server}</span>
+              <span class="info-label">${b.reason || 'No reason'}</span>
+            </div>
+          `).join('') || '<div style="color:var(--text-muted);font-size:13px">No bans</div>'}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    mc.innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+async function banUser(id) {
+  const durationStr = prompt('Ban duration in minutes? (Leave blank or 0 for permanent):');
+  if (durationStr === null) return;
+  const durationMinutes = parseInt(durationStr) || 0;
+  
+  if (!confirm(`Are you sure you want to PLATFORM BAN this user${durationMinutes > 0 ? ` for ${durationMinutes} minutes` : ' permanently'}?`)) return;
+  try {
+    await api(`./api/users/${id}/ban`, { method: 'POST', body: { reason: 'Banned by staff', durationMinutes } });
+    showToast(`User banned ${durationMinutes > 0 ? `for ${durationMinutes}m` : 'permanently'}`, 'success');
+    viewUser(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function unbanUser(id) {
+  if (!confirm('Unban this user?')) return;
+  try {
+    await api(`./api/users/${id}/unban`, { method: 'POST' });
+    showToast('User unbanned', 'success');
+    viewUser(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function suspendUser(id) {
+  const durationStr = prompt('Suspend duration in minutes? (Leave blank or 0 for infinite):');
+  if (durationStr === null) return;
+  const durationMinutes = parseInt(durationStr) || 0;
+
+  if (!confirm(`Suspend this user${durationMinutes > 0 ? ` for ${durationMinutes} minutes` : ''}?`)) return;
+  try {
+    await api(`./api/users/${id}/suspend`, { method: 'POST', body: { reason: 'Suspended by staff', durationMinutes } });
+    showToast(`User suspended ${durationMinutes > 0 ? `for ${durationMinutes}m` : ''}`, 'success');
+    viewUser(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function unsuspendUser(id) {
+  try {
+    await api(`./api/users/${id}/unsuspend`, { method: 'POST' });
+    showToast('User unsuspended', 'success');
+    viewUser(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function revokeAllSessions(id) {
+  if (!confirm('Revoke ALL sessions for this user? They will be logged out everywhere.')) return;
+  try {
+    await api(`./api/sessions/${id}`, { method: 'DELETE' });
+    showToast('Sessions revoked', 'success');
+    viewUser(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function deleteUser(id) {
+  if (!confirm('⚠️ DELETE this user? This action cannot be undone!')) return;
+  if (!confirm('Are you ABSOLUTELY sure?')) return;
+  try {
+    await api(`./api/users/${id}`, { method: 'DELETE' });
+    showToast('User deleted', 'success');
+    renderUsers();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function showEditUserModal(id) {
+  showModal(`
+    <h2>Edit User</h2>
+    <div class="input-group">
+      <label>Display Name</label>
+      <input type="text" id="edit-display-name" placeholder="Display name">
+    </div>
+    <div class="input-group">
+      <label>Flags (bitfield)</label>
+      <input type="number" id="edit-flags" placeholder="Flags value">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">1=Suspended, 2=Deleted, 4=Banned, 8=Spam</div>
+    </div>
+    <div class="input-group">
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px">
+        <input type="checkbox" id="edit-privileged" style="width:auto"> Privileged (Admin Access)
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitEditUser('${id}')">Save Changes</button>
+    </div>
+  `);
+}
+
+async function submitEditUser(id) {
+  const body = {};
+  const dn = document.getElementById('edit-display-name').value;
+  const flags = document.getElementById('edit-flags').value;
+  const priv = document.getElementById('edit-privileged').checked;
+
+  if (dn) body.display_name = dn;
+  if (flags !== '') body.flags = parseInt(flags);
+  body.privileged = priv;
+
+  try {
+    await api(`./api/users/${id}`, { method: 'PATCH', body });
+    showToast('User updated', 'success');
+    closeModal();
+    viewUser(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+// ==================== REPORTS ====================
+let reportsPage = 1;
+let reportsFilter = '';
+
+async function renderReports(page = 1, filter = '') {
+  setBreadcrumb('Reports');
+  reportsPage = page;
+  reportsFilter = filter;
+  const mc = document.getElementById('main-content');
+
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Reports</h1>
+        <div class="page-subtitle">User-submitted content and safety reports</div>
+      </div>
+    </div>
+    <div class="table-controls">
+      <select class="filter-select" onchange="renderReports(1, this.value)">
+        <option value="" ${filter===''?'selected':''}>All Reports</option>
+        <option value="Created" ${filter==='Created'?'selected':''}>Pending</option>
+        <option value="Resolved" ${filter==='Resolved'?'selected':''}>Resolved</option>
+        <option value="Rejected" ${filter==='Rejected'?'selected':''}>Rejected</option>
+      </select>
+    </div>
+    <div id="reports-table"><div class="loading-spinner"></div></div>
+  `;
+
+  try {
+    const data = await api(`./api/reports?page=${page}&limit=25&status=${filter}`);
+    const tbody = data.reports.map(r => `
+      <tr onclick="viewReport('${r._id}')">
+        <td><span class="mono">${r._id.slice(0,12)}...</span></td>
+        <td><span class="report-type ${(r.content?.type||'').toLowerCase()}">${r.content?.type || 'Unknown'}</span></td>
+        <td>${r.content?.report_reason || 'N/A'}</td>
+        <td>${r.author?.display_name || r.author?.username || 'Unknown'}</td>
+        <td>${r.target?.username || r.target?.name || r.content?.id?.slice(0,12) || 'N/A'}</td>
+        <td><span class="status-badge ${(r.status||'created').toLowerCase()}">${r.status || 'Created'}</span></td>
+        <td>${truncate(r.additional_context, 40)}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('reports-table').innerHTML = `
+      <table class="data-table">
+        <thead><tr>
+          <th>ID</th><th>Type</th><th>Reason</th><th>Reporter</th><th>Target</th><th>Status</th><th>Context</th>
+        </tr></thead>
+        <tbody>${tbody || '<tr><td colspan="7"><div class="empty-state"><h3>No reports found</h3></div></td></tr>'}</tbody>
+      </table>
+      ${renderPagination(data.total, data.page, data.limit, 'renderReports', `'${filter}'`)}
+    `;
+  } catch (err) {
+    document.getElementById('reports-table').innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+async function viewReport(id) {
+  setBreadcrumb('Reports / Detail');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = '<div class="loading-spinner"></div>';
+
+  try {
+    const data = await api(`./api/reports/${id}`);
+    const r = data.report;
+
+    mc.innerHTML = `
+      <div class="detail-header">
+        <button class="detail-back" onclick="renderReports(reportsPage, reportsFilter)">← Back to Reports</button>
+        <h1 class="page-title">Report ${r._id.slice(0,12)}...</h1>
+        <span class="status-badge ${(r.status||'created').toLowerCase()}">${r.status || 'Created'}</span>
+      </div>
+
+      ${r.status === 'Created' ? `
+      <div class="btn-group" style="margin-bottom:24px">
+        <button class="btn btn-success btn-sm" onclick="resolveReport('${r._id}')">✅ Resolve</button>
+        <button class="btn btn-danger btn-sm" onclick="rejectReport('${r._id}')">❌ Reject</button>
+        ${r.content?.type === 'User' ? `<button class="btn btn-danger btn-sm" onclick="banUser('${r.content.id}')">🚫 Ban Reported User</button>` : ''}
+      </div>` : ''}
+
+      <div class="info-grid">
+        <div class="info-card">
+          <h3>Report Details</h3>
+          <div class="info-row"><span class="info-label">ID</span><span class="info-value mono">${r._id}</span></div>
+          <div class="info-row"><span class="info-label">Type</span><span class="info-value"><span class="report-type ${(r.content?.type||'').toLowerCase()}">${r.content?.type}</span></span></div>
+          <div class="info-row"><span class="info-label">Reason</span><span class="info-value">${r.content?.report_reason || 'N/A'}</span></div>
+          <div class="info-row"><span class="info-label">Status</span><span class="info-value">${r.status || 'Created'}</span></div>
+          <div class="info-row"><span class="info-label">Notes</span><span class="info-value">${r.notes || '—'}</span></div>
+          ${r.rejection_reason ? `<div class="info-row"><span class="info-label">Rejection Reason</span><span class="info-value">${r.rejection_reason}</span></div>` : ''}
+          ${r.closed_at ? `<div class="info-row"><span class="info-label">Closed At</span><span class="info-value">${formatDate(r.closed_at)}</span></div>` : ''}
+        </div>
+        <div class="info-card">
+          <h3>Reporter</h3>
+          <div class="info-row"><span class="info-label">ID</span><span class="info-value mono" style="cursor:pointer;color:var(--accent)" onclick="viewUser('${r.author_id}')">${r.author_id}</span></div>
+          <div class="info-row"><span class="info-label">Username</span><span class="info-value">${data.author?.display_name || data.author?.username || 'Unknown'}</span></div>
+        </div>
+        <div class="info-card">
+          <h3>Additional Context</h3>
+          <div style="font-size:14px;word-break:break-word;white-space:pre-wrap">${r.additional_context || 'No additional context provided'}</div>
+        </div>
+        <div class="info-card">
+          <h3>Target Content</h3>
+          <div class="info-row"><span class="info-label">Target ID</span><span class="info-value mono" style="cursor:pointer;color:var(--accent)" onclick="${r.content?.type === 'User' ? `viewUser('${r.content.id}')` : ''}">${r.content?.id}</span></div>
+          ${data.target ? `
+            ${data.target.username ? `<div class="info-row"><span class="info-label">Username</span><span class="info-value">${data.target.username}${data.target.discriminator ? '#'+data.target.discriminator : ''}</span></div>` : ''}
+            ${data.target.name ? `<div class="info-row"><span class="info-label">Server Name</span><span class="info-value">${data.target.name}</span></div>` : ''}
+            ${data.target.content ? `<div class="info-row" style="flex-direction:column;gap:4px"><span class="info-label">Message Content</span><div style="background:var(--bg-tertiary);padding:12px;border-radius:8px;font-size:13px;white-space:pre-wrap;word-break:break-word">${data.target.content}</div></div>` : ''}
+          ` : '<div style="color:var(--text-muted);font-size:13px">Target content not found or deleted</div>'}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    mc.innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+async function resolveReport(id) {
+  const notes = prompt('Add resolution notes (optional):');
+  try {
+    await api(`./api/reports/${id}/resolve`, { method: 'POST', body: { notes: notes || '' } });
+    showToast('Report resolved', 'success');
+    viewReport(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function rejectReport(id) {
+  const reason = prompt('Rejection reason:');
+  if (!reason) return;
+  try {
+    await api(`./api/reports/${id}/reject`, { method: 'POST', body: { reason, notes: '' } });
+    showToast('Report rejected', 'success');
+    viewReport(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+// ==================== SERVERS ====================
+let serversPage = 1;
+let serversSearch = '';
+
+async function renderServers(page = 1, search = '') {
+  setBreadcrumb('Servers');
+  serversPage = page;
+  serversSearch = search;
+  const mc = document.getElementById('main-content');
+
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Servers</h1>
+        <div class="page-subtitle">Manage platform servers</div>
+      </div>
+    </div>
+    <div class="table-controls">
+      <input class="search-input" placeholder="Search by server name or ID..." value="${search}"
+        oninput="clearTimeout(window._srvSrch); window._srvSrch=setTimeout(()=>renderServers(1, this.value), 400)">
+    </div>
+    <div id="servers-table"><div class="loading-spinner"></div></div>
+  `;
+
+  try {
+    const data = await api(`./api/servers?page=${page}&limit=25&search=${encodeURIComponent(search)}`);
+    const tbody = data.servers.map(s => `
+      <tr onclick="viewServer('${s._id}')">
+        <td><span class="mono">${s._id}</span></td>
+        <td><strong>${s.name || 'Unnamed'}</strong></td>
+        <td><span class="mono">${s.owner}</span></td>
+        <td>${s.memberCount}</td>
+        <td>${(s.channels || []).length}</td>
+        <td>${s.nsfw ? '<span class="status-badge banned">NSFW</span>' : '—'}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('servers-table').innerHTML = `
+      <table class="data-table">
+        <thead><tr>
+          <th>ID</th><th>Name</th><th>Owner</th><th>Members</th><th>Channels</th><th>NSFW</th>
+        </tr></thead>
+        <tbody>${tbody || '<tr><td colspan="6"><div class="empty-state"><h3>No servers found</h3></div></td></tr>'}</tbody>
+      </table>
+      ${renderPagination(data.total, data.page, data.limit, 'renderServers', `'${search}'`)}
+    `;
+  } catch (err) {
+    document.getElementById('servers-table').innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+async function viewServer(id) {
+  setBreadcrumb('Servers / Detail');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = '<div class="loading-spinner"></div>';
+
+  try {
+    const data = await api(`./api/servers/${id}`);
+    const s = data.server;
+
+    mc.innerHTML = `
+      <div class="detail-header">
+        <button class="detail-back" onclick="renderServers(serversPage, serversSearch)">← Back to Servers</button>
+        <h1 class="page-title">${s.name || 'Unnamed Server'}</h1>
+      </div>
+
+      <div class="btn-group" style="margin-bottom:24px">
+        <button class="btn btn-outline btn-sm" onclick="showEditServerModal('${s._id}', \`${(s.name || '').replace(/`/g, '\\`')}\`, ${s.discoverable || false}, ${s.nsfw || false})">✏️ Edit Server</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteServer('${s._id}')">🗑 Delete Server</button>
+      </div>
+
+      <div class="info-grid">
+        <div class="info-card">
+          <h3>Server Info</h3>
+          <div class="info-row" style="flex-direction:column;align-items:center;margin-bottom:12px;width:100%">
+            ${s.banner?._id || typeof s.banner === 'string' ? `<img src="https://gangio.pro/autumn/banners/${s.banner?._id || s.banner}" style="width:100%;height:80px;border-radius:4px;object-fit:cover;margin-bottom:8px">` : ''}
+            ${s.icon?._id || typeof s.icon === 'string' ? `<img src="https://gangio.pro/autumn/icons/${s.icon?._id || s.icon}" style="width:64px;height:64px;border-radius:12px;object-fit:cover;margin-top:-40px;border:3px solid var(--bg-secondary)">` : '<div style="color:var(--text-muted);font-size:13px;margin-bottom:8px">No Icon</div>'}
+          </div>
+          <div class="info-row"><span class="info-label">ID</span><span class="info-value mono">${s._id}</span></div>
+          <div class="info-row"><span class="info-label">Name</span><span class="info-value">${s.name}</span></div>
+          <div class="info-row"><span class="info-label">Owner</span><span class="info-value mono" style="cursor:pointer;color:var(--accent)" onclick="viewUser('${s.owner}')">${data.owner?.username || s.owner}</span></div>
+          <div class="info-row"><span class="info-label">Description</span><span class="info-value">${truncate(s.description, 100) || '—'}</span></div>
+          <div class="info-row"><span class="info-label">Official / Discoverable</span><span class="info-value">${s.discoverable ? '✅ Yes' : '❌ No'}</span></div>
+          <div class="info-row"><span class="info-label">NSFW</span><span class="info-value">${s.nsfw ? '⚠️ Yes' : 'No'}</span></div>
+        </div>
+        <div class="info-card">
+          <h3>Members (${data.members.length})</h3>
+          ${data.members.slice(0,15).map(m => `
+            <div class="info-row" onclick="viewUser('${m._id.user}')" style="cursor:pointer;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 8px;border-bottom:1px solid rgba(42,42,68,0.4)">
+              <strong>${m.userName}</strong>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span class="info-value mono" style="color:var(--accent)">${m._id.user}</span>
+                <button class="btn-icon" style="background:transparent;border:none;color:var(--text-muted);cursor:pointer;font-size:12px" onclick="copyToClipboard('${m._id.user}', event)" title="Copy ID">📋</button>
+              </div>
+            </div>
+          `).join('')}
+          ${data.members.length > 15 ? `<div style="color:var(--text-muted);font-size:12px;margin-top:8px">...and ${data.members.length - 15} more</div>` : ''}
+        </div>
+        <div class="info-card">
+          <h3>Channels (${data.channels.length})</h3>
+          ${data.channels.map(c => `
+            <div class="info-row">
+              <span class="info-label">${c.name || 'unnamed'}</span>
+              <span class="info-value">${c.channel_type || c.type || '?'}</span>
+            </div>
+          `).join('') || '<div style="color:var(--text-muted);font-size:13px">No channels</div>'}
+        </div>
+        <div class="info-card">
+          <h3>Bans (${data.bans.length})</h3>
+          ${data.bans.map(b => `
+            <div class="info-row" onclick="viewUser('${b._id.user}')" style="cursor:pointer">
+              <span class="info-value mono" style="color:var(--accent)">${b._id.user}</span>
+              <span class="info-label">${b.reason || 'No reason'}</span>
+            </div>
+          `).join('') || '<div style="color:var(--text-muted);font-size:13px">No bans</div>'}
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    mc.innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+async function deleteServer(id) {
+  if (!confirm('⚠️ DELETE this server and ALL its data? This CANNOT be undone!')) return;
+  if (!confirm('ABSOLUTELY SURE? All channels, members, and bans will be deleted.')) return;
+  try {
+    await api(`./api/servers/${id}`, { method: 'DELETE' });
+    showToast('Server deleted', 'success');
+    renderServers();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function showEditServerModal(id, currentName, isDiscoverable, isNsfw) {
+  showModal(`
+    <h2>Edit Server</h2>
+    <div class="input-group">
+      <label>Server Name</label>
+      <input type="text" id="edit-server-name" placeholder="Server Name" value="${currentName.replace(/"/g, '&quot;')}">
+    </div>
+    <div class="input-group">
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px">
+        <input type="checkbox" id="edit-server-discoverable" style="width:auto" ${isDiscoverable ? 'checked' : ''}> Official / Discoverable
+      </label>
+    </div>
+    <div class="input-group">
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:14px">
+        <input type="checkbox" id="edit-server-nsfw" style="width:auto" ${isNsfw ? 'checked' : ''}> NSFW
+      </label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitEditServer('${id}')">Save Changes</button>
+    </div>
+  `);
+}
+
+async function submitEditServer(id) {
+  const body = {};
+  const name = document.getElementById('edit-server-name').value;
+  const discoverable = document.getElementById('edit-server-discoverable').checked;
+  const nsfw = document.getElementById('edit-server-nsfw').checked;
+
+  if (name) body.name = name;
+  body.discoverable = discoverable;
+  body.nsfw = nsfw;
+
+  try {
+    await api(`./api/servers/${id}`, { method: 'PATCH', body });
+    showToast('Server updated', 'success');
+    closeModal();
+    viewServer(id);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+
+// ==================== BADGES ====================
+async function renderBadges() {
+  setBreadcrumb('Badge Manager');
+  const mc = document.getElementById('main-content');
+
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Badge Manager</h1>
+        <div class="page-subtitle">Assign and manage user badges</div>
+      </div>
+      <button class="btn btn-primary" onclick="showCreateBadgeModal()">✨ Create New Badge</button>
+    </div>
+    
+    <div style="display:grid;grid-template-columns: 1fr 1fr; gap: 24px; align-items: start;">
+      <div class="info-card">
+        <h3>Assign Badge</h3>
+        <div class="input-group" style="margin-bottom:16px">
+          <label>User ID</label>
+          <input type="text" id="badge-userid" placeholder="Enter user ID">
+        </div>
+        <div class="input-group" style="margin-bottom:16px">
+          <label>Select Badges</label>
+          <div class="checkbox-grid" id="badge-checkboxes">
+            ${state.badges.map(b => `
+              <label class="checkbox-item">
+                <input type="checkbox" value="${b.bit}" class="badge-cb"> ${b.name} (${b.bit})
+              </label>
+            `).join('')}
+          </div>
+        </div>
+        <div class="info-row" style="margin-bottom:16px">
+          <span class="info-label">Badge Value</span>
+          <span class="info-value" id="badge-value-preview">0</span>
+        </div>
+        <button class="btn btn-primary" onclick="submitBadges()">Apply Badges</button>
+        <button class="btn btn-outline" onclick="loadUserBadges()" style="margin-left:8px">Load Current</button>
+      </div>
+
+      <div class="info-card">
+        <h3>Badge Reference</h3>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr><th>Name</th><th>Bit</th><th>Style</th><th>Referral Tier</th><th>Preview</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              ${state.badges.map(b => `
+                <tr>
+                  <td><strong>${b.name}</strong></td>
+                  <td class="mono">${b.bit}</td>
+                  <td><code>${b.css_class}</code></td>
+                  <td>
+                    ${b.referral_threshold ? `<span class="status-badge created" title="Awarded after ${b.referral_threshold} referrals">🤝 ${b.referral_threshold} refs</span>` : `<span style="color:var(--text-muted);font-size:12px">—</span>`}
+                  </td>
+                  <td>
+                    ${b.icon_name ? `<img src="./assets/badges/${b.icon_name}" style="width:16px;height:16px;margin-right:8px;vertical-align:middle">` : ''}
+                    <span class="user-badge ${b.css_class}">${b.name}</span>
+                  </td>
+                  <td>
+                    <button class="btn-icon" onclick="showEditBadgeModal('${b._id}')" title="Edit Badge">✏️</button>
+                    ${b.referral_threshold ? `<button class="btn-icon" onclick="clearBadgeReferral('${b._id}')" title="Clear Referral Tier">🤝</button>` : ''}
+                    <button class="btn-icon" onclick="deleteBadge('${b._id}')" title="Delete Badge">🗑️</button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  `;
+
+  // Update preview on checkbox change
+  document.getElementById('badge-checkboxes').addEventListener('change', () => {
+    const val = Array.from(document.querySelectorAll('.badge-cb:checked')).reduce((acc, cb) => acc | parseInt(cb.value), 0);
+    document.getElementById('badge-value-preview').textContent = val;
+  });
+}
+
+function showCreateBadgeModal() {
+  showModal(`
+    <h2>Create New Badge</h2>
+    <div class="input-group">
+      <label>Badge Name</label>
+      <input type="text" id="new-badge-name" placeholder="E.g. Verified, Bug Hunter">
+    </div>
+    <div class="input-group">
+      <label>Bit Value (Power of 2)</label>
+      <input type="number" id="new-badge-bit" placeholder="E.g. 2048, 4096">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Next suggested bit: ${getNextBit()}</div>
+    </div>
+    <div class="input-group">
+      <label>CSS Class / Color Style</label>
+      <select id="new-badge-class">
+        <option value="developer">Developer (Purple)</option>
+        <option value="moderator">Moderator (Red)</option>
+        <option value="supporter">Supporter (Green)</option>
+        <option value="founder">Founder (Gold)</option>
+        <option value="paw">Paw (Pink)</option>
+        <option value="early">Early (Cyan)</option>
+        <option value="translator">Translator (Blue)</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label>Badge Icon (SVG Only)</label>
+      <input type="file" id="new-badge-icon" accept=".svg">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">This will be uploaded to the web client assets.</div>
+    </div>
+    <div class="input-group">
+      <label>Translations (JSON - Optional)</label>
+      <textarea id="new-badge-translations" placeholder='{"tr": "Geliştirici", "fr": "Développeur"}' style="width:100%;height:60px;background:var(--bg-tertiary);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:var(--text-primary);padding:8px;font-family:monospace"></textarea>
+    </div>
+    <div class="input-group">
+      <label>Referral Tier Threshold (Optional)</label>
+      <input type="number" id="new-badge-threshold" min="1" placeholder="E.g. 1, 5, 15, 25 — leave empty for non-referral badge">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">If set, this badge becomes a referral milestone awarded when a user reaches this number of referrals. Only the highest earned tier is shown on a user's profile.</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitCreateBadge()">Create Badge</button>
+    </div>
+  `);
+}
+
+function getNextBit() {
+  if (!state.badges.length) return 1;
+  const maxBit = Math.max(...state.badges.map(b => b.bit));
+  return maxBit * 2;
+}
+
+async function submitCreateBadge() {
+  const name = document.getElementById('new-badge-name').value;
+  const bit = document.getElementById('new-badge-bit').value;
+  const css_class = document.getElementById('new-badge-class').value;
+  const translationsStr = document.getElementById('new-badge-translations').value;
+  const iconFile = document.getElementById('new-badge-icon').files[0];
+  const thresholdStr = document.getElementById('new-badge-threshold').value;
+
+  if (!name || !bit) return showToast('Name and bit are required', 'error');
+
+  let translations = {};
+  if (translationsStr) {
+    try { translations = JSON.parse(translationsStr); }
+    catch (e) { return showToast('Invalid translations JSON', 'error'); }
+  }
+
+  try {
+    let icon_name = null;
+    if (iconFile) {
+      const formData = new FormData();
+      formData.append('badge', iconFile);
+      
+      const uploadRes = await fetch('./api/badges/upload', {
+        method: 'POST',
+        body: formData
+      });
+      
+      if (!uploadRes.ok) throw new Error('Icon upload failed');
+      const uploadData = await uploadRes.json();
+      icon_name = uploadData.filename;
+    }
+
+    const body = { name, bit: parseInt(bit), css_class, icon_name, translations };
+    if (thresholdStr) body.referral_threshold = parseInt(thresholdStr);
+    await api('./api/badges', { method: 'POST', body });
+    showToast('Badge created!', 'success');
+    closeModal();
+    const data = await api('./api/badges');
+    state.badges = data.badges;
+    renderBadges();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function showEditBadgeModal(id) {
+  const badge = state.badges.find(b => b._id === id);
+  if (!badge) return;
+
+  showModal(`
+    <h2>Edit Badge</h2>
+    <div class="input-group">
+      <label>Badge Name</label>
+      <input type="text" id="edit-badge-name" value="${badge.name}">
+    </div>
+    <div class="input-group">
+      <label>Bit Value</label>
+      <input type="number" id="edit-badge-bit" value="${badge.bit}">
+    </div>
+    <div class="input-group">
+      <label>CSS Class / Color Style</label>
+      <select id="edit-badge-class">
+        <option value="developer" ${badge.css_class === 'developer' ? 'selected' : ''}>Developer (Purple)</option>
+        <option value="moderator" ${badge.css_class === 'moderator' ? 'selected' : ''}>Moderator (Red)</option>
+        <option value="supporter" ${badge.css_class === 'supporter' ? 'selected' : ''}>Supporter (Green)</option>
+        <option value="founder" ${badge.css_class === 'founder' ? 'selected' : ''}>Founder (Gold)</option>
+        <option value="paw" ${badge.css_class === 'paw' ? 'selected' : ''}>Paw (Pink)</option>
+        <option value="early" ${badge.css_class === 'early' ? 'selected' : ''}>Early (Cyan)</option>
+        <option value="translator" ${badge.css_class === 'translator' ? 'selected' : ''}>Translator (Blue)</option>
+      </select>
+    </div>
+    <div class="input-group">
+      <label>Change Icon (SVG Only - Optional)</label>
+      <input type="file" id="edit-badge-icon" accept=".svg">
+      ${badge.icon_name ? `<div style="font-size:11px;color:var(--text-muted);margin-top:4px">Current icon: ${badge.icon_name}</div>` : ''}
+    </div>
+    <div class="input-group">
+      <label>Translations (JSON - Optional)</label>
+      <textarea id="edit-badge-translations" style="width:100%;height:60px;background:var(--bg-tertiary);border:1px solid rgba(255,255,255,0.1);border-radius:8px;color:var(--text-primary);padding:8px;font-family:monospace" placeholder='{"tr": "..."}'>${JSON.stringify(badge.translations || {})}</textarea>
+    </div>
+    <div class="input-group">
+      <label>Referral Tier Threshold (Optional)</label>
+      <input type="number" id="edit-badge-threshold" min="1" value="${badge.referral_threshold ?? ''}" placeholder="Leave empty for non-referral badge">
+      <div style="font-size:11px;color:var(--text-muted);margin-top:4px">Awarded when a user reaches this many referrals. Clear to make this a normal badge.</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitEditBadge('${id}')">Save Changes</button>
+    </div>
+  `);
+}
+
+async function submitEditBadge(id) {
+  const name = document.getElementById('edit-badge-name').value;
+  const bit = document.getElementById('edit-badge-bit').value;
+  const css_class = document.getElementById('edit-badge-class').value;
+  const translationsStr = document.getElementById('edit-badge-translations').value;
+  const iconFile = document.getElementById('edit-badge-icon').files[0];
+  const thresholdStr = document.getElementById('edit-badge-threshold').value;
+
+  let translations = {};
+  if (translationsStr) {
+    try { translations = JSON.parse(translationsStr); }
+    catch (e) { return showToast('Invalid translations JSON', 'error'); }
+  }
+
+  try {
+    let icon_name = undefined;
+    if (iconFile) {
+      const formData = new FormData();
+      formData.append('badge', iconFile);
+      
+      const uploadRes = await fetch('./api/badges/upload', {
+        method: 'POST',
+        body: formData
+      });
+      
+      if (!uploadRes.ok) throw new Error('Icon upload failed');
+      const uploadData = await uploadRes.json();
+      icon_name = uploadData.filename;
+    }
+
+    const body = { name, bit: parseInt(bit), css_class, translations };
+    if (icon_name) body.icon_name = icon_name;
+    body.referral_threshold = thresholdStr === '' ? null : parseInt(thresholdStr);
+
+    await api(`./api/badges/${id}`, {
+      method: 'PATCH',
+      body
+    });
+    
+    showToast('Badge updated!', 'success');
+    closeModal();
+    const data = await api('./api/badges');
+    state.badges = data.badges;
+    renderBadges();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function clearBadgeReferral(id) {
+  if (!confirm('Remove referral tier from this badge? It will become a normal badge again. (Existing user badges are NOT changed; run "Recompute All" on the Referrals page if you want to re-evaluate.)')) return;
+  try {
+    await api(`./api/badges/${id}/clear-referral`, { method: 'POST' });
+    showToast('Referral tier cleared', 'success');
+    const data = await api('./api/badges');
+    state.badges = data.badges;
+    renderBadges();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function recomputeAllReferralBadges() {
+  if (!confirm('Recompute referral badges for ALL referrers? This will set each user to only their highest earned tier and clear lower-tier referral bits.')) return;
+  try {
+    const res = await api('./api/referrals/recompute-all', { method: 'POST' });
+    showToast(`Recomputed for ${res.affected} referrer(s)`, 'success');
+    renderReferrals(1);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function deleteBadge(id) {
+  if (!confirm('Are you sure you want to delete this badge definition? This will NOT remove it from users who already have it, but it will disappear from the UI.')) return;
+  try {
+    await api(`./api/badges/${id}`, { method: 'DELETE' });
+    showToast('Badge deleted', 'success');
+    const data = await api('./api/badges');
+    state.badges = data.badges;
+    renderBadges();
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function loadUserBadges() {
+  const userId = document.getElementById('badge-userid').value;
+  if (!userId) return showToast('Enter a user ID first', 'error');
+  try {
+    const data = await api(`./api/users/${userId}`);
+    const badges = data.user.badges || 0;
+    document.querySelectorAll('.badge-cb').forEach(cb => {
+      cb.checked = (badges & parseInt(cb.value)) !== 0;
+    });
+    document.getElementById('badge-value-preview').textContent = badges;
+    showToast(`Loaded badges for ${data.user.username}`, 'info');
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+async function submitBadges() {
+  const userId = document.getElementById('badge-userid').value;
+  if (!userId) return showToast('Enter a user ID', 'error');
+  const val = Array.from(document.querySelectorAll('.badge-cb:checked')).reduce((acc, cb) => acc | parseInt(cb.value), 0);
+  try {
+    await api(`./api/users/${userId}/badges`, { method: 'POST', body: { badges: val } });
+    showToast(`Badges updated to ${val}`, 'success');
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+function showBadgeModal(userId, currentBadges) {
+  showModal(`
+    <h2>Edit Badges</h2>
+    <div class="checkbox-grid" id="modal-badge-cbs">
+      ${state.badges.map(b => `
+        <label class="checkbox-item">
+          <input type="checkbox" value="${b.bit}" class="modal-badge-cb" ${(currentBadges & b.bit) ? 'checked' : ''}> ${b.name}
+        </label>
+      `).join('')}
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitModalBadges('${userId}')">Save Badges</button>
+    </div>
+  `);
+}
+
+async function submitModalBadges(userId) {
+  const val = Array.from(document.querySelectorAll('.modal-badge-cb:checked')).reduce((acc, cb) => acc | parseInt(cb.value), 0);
+  try {
+    await api(`./api/users/${userId}/badges`, { method: 'POST', body: { badges: val } });
+    showToast(`Badges updated`, 'success');
+    closeModal();
+    viewUser(userId);
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+// ==================== REFERRALS ====================
+async function renderReferrals(page = 1) {
+  setBreadcrumb('Referrals');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Referral Program</h1>
+        <div class="page-subtitle">Track who invited whom and reward milestone badges automatically</div>
+      </div>
+      <div>
+        <button class="btn btn-outline" onclick="renderReferrals(1)">🔄 Refresh</button>
+        <button class="btn btn-outline" onclick="recomputeAllReferralBadges()" style="margin-left:8px">🏅 Recompute All</button>
+        <button class="btn btn-primary" onclick="navigateTo('badges')" style="margin-left:8px">⚙️ Configure Tiers</button>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns: 2fr 1fr; gap: 24px; align-items: start;">
+      <div class="info-card">
+        <h3>Recent Referrals</h3>
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr><th>Date</th><th>Referrer</th><th>Referred User</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="referrals-tbody">
+              <tr><td colspan="4" style="text-align:center;padding:20px">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="referrals-pagination" style="margin-top:12px"></div>
+      </div>
+
+      <div class="info-card">
+        <h3>Top Referrers</h3>
+        <div id="referrals-leaderboard">Loading...</div>
+        <hr style="border-color:rgba(255,255,255,0.06);margin:16px 0">
+        <h3>Milestone Badges</h3>
+        <div id="referrals-milestones" style="font-size:13px;line-height:1.6">Loading...</div>
+      </div>
+    </div>
+  `;
+
+  try {
+    const limit = 50;
+    const [refData, lbData, badgeData] = await Promise.all([
+      api(`./api/referrals?page=${page}&limit=${limit}`),
+      api('./api/referrals/leaderboard?limit=10'),
+      api('./api/badges'),
+    ]);
+
+    const tbody = document.getElementById('referrals-tbody');
+    if (!refData.referrals || refData.referrals.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text-muted)">No referrals yet</td></tr>';
+    } else {
+      tbody.innerHTML = refData.referrals.map(r => {
+        const date = new Date(r.created_at).toLocaleString();
+        const referrerName = r.referrer ? (r.referrer.display_name || r.referrer.username) : '<unknown>';
+        const referredName = r.referred ? (r.referred.display_name || r.referred.username) : '<unknown>';
+        return `
+          <tr>
+            <td>${date}</td>
+            <td><strong>${referrerName}</strong><br><span class="mono" style="font-size:11px;color:var(--text-muted)">${r.referrer_id}</span></td>
+            <td>${referredName}<br><span class="mono" style="font-size:11px;color:var(--text-muted)">${r.referred_id}</span></td>
+            <td>
+              <button class="btn-icon" title="Recompute badges" onclick="recomputeReferralBadges('${r.referrer_id}')">🏅</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Pagination
+    const totalPages = Math.max(1, Math.ceil((refData.total || 0) / limit));
+    const pag = document.getElementById('referrals-pagination');
+    if (totalPages > 1) {
+      pag.innerHTML = `
+        <button class="btn btn-outline" ${page <= 1 ? 'disabled' : ''} onclick="renderReferrals(${page - 1})">← Prev</button>
+        <span style="margin:0 12px">Page ${page} / ${totalPages}</span>
+        <button class="btn btn-outline" ${page >= totalPages ? 'disabled' : ''} onclick="renderReferrals(${page + 1})">Next →</button>
+      `;
+    } else {
+      pag.innerHTML = '';
+    }
+
+    // Leaderboard
+    const lbEl = document.getElementById('referrals-leaderboard');
+    if (!lbData.leaderboard || lbData.leaderboard.length === 0) {
+      lbEl.innerHTML = '<div style="color:var(--text-muted)">No data yet</div>';
+    } else {
+      lbEl.innerHTML = lbData.leaderboard.map((row, i) => {
+        const name = row.user ? (row.user.display_name || row.user.username) : row.user_id;
+        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`;
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05)">
+            <span><span style="margin-right:6px">${medal}</span><strong>${name}</strong></span>
+            <span class="mono">${row.count}</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Milestones
+    const milestones = (badgeData.badges || []).filter(b => b.referral_threshold).sort((a, b) => a.referral_threshold - b.referral_threshold);
+    const msEl = document.getElementById('referrals-milestones');
+    if (milestones.length === 0) {
+      msEl.innerHTML = '<div style="color:var(--text-muted)">No milestone tiers configured. Go to <a href="#" onclick="navigateTo(\'badges\');return false">Badge Manager</a> and set a <strong>Referral Tier Threshold</strong> on the badges you want to use.</div>';
+    } else {
+      msEl.innerHTML = milestones.map(m => `
+        <div style="display:flex;justify-content:space-between;padding:4px 0">
+          <span>${m.icon_name ? `<img src="./assets/badges/${m.icon_name}" style="width:14px;height:14px;vertical-align:middle;margin-right:6px">` : '🏅 '}<strong>${m.name}</strong></span>
+          <span class="mono">${m.referral_threshold} refs</span>
+        </div>
+      `).join('');
+    }
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+async function recomputeReferralBadges(userId) {
+  try {
+    const res = await api(`./api/referrals/recompute/${userId}`, { method: 'POST' });
+    showToast(`Recomputed: ${res.count} referrals, ${res.awarded.length} new badge(s)`, 'success');
+  } catch (err) { showToast(err.message, 'error'); }
+}
+
+// ==================== AUDIT LOG ====================
+async function renderAudit(page = 1) {
+  setBreadcrumb('Audit Log');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Audit Log</h1>
+        <div class="page-subtitle">Admin action history</div>
+      </div>
+    </div>
+    <div id="audit-table"><div class="loading-spinner"></div></div>
+  `;
+
+  try {
+    const data = await api(`./api/audit-log?page=${page}&limit=50`);
+    const tbody = data.logs.map(l => `
+      <tr>
+        <td>${formatDate(l.timestamp)}</td>
+        <td><strong>${l.adminUsername}</strong></td>
+        <td><span class="status-badge ${l.action.includes('ban') ? 'banned' : l.action.includes('delete') ? 'rejected' : l.action.includes('resolve') ? 'resolved' : 'created'}">${l.action.replace(/_/g, ' ')}</span></td>
+        <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis"><span class="mono">${JSON.stringify(l.details || {})}</span></td>
+      </tr>
+    `).join('');
+
+    document.getElementById('audit-table').innerHTML = `
+      <table class="data-table">
+        <thead><tr><th>Time</th><th>Admin</th><th>Action</th><th>Details</th></tr></thead>
+        <tbody>${tbody || '<tr><td colspan="4"><div class="empty-state"><h3>No audit logs yet</h3></div></td></tr>'}</tbody>
+      </table>
+      ${renderPagination(data.total, page, 50, 'renderAudit')}
+    `;
+  } catch (err) {
+    document.getElementById('audit-table').innerHTML = `<div class="empty-state"><h3>Error: ${err.message}</h3></div>`;
+  }
+}
+
+// ==================== PAGINATION ====================
+function renderPagination(total, page, limit, fn, extraArgs = '') {
+  const totalPages = Math.ceil(total / limit);
+  if (totalPages <= 1) return '';
+  return `
+    <div class="pagination">
+      <button ${page <= 1 ? 'disabled' : ''} onclick="${fn}(${page - 1}${extraArgs ? ',' + extraArgs : ''})">← Prev</button>
+      <span class="page-info">Page ${page} of ${totalPages} (${total} total)</span>
+      <button ${page >= totalPages ? 'disabled' : ''} onclick="${fn}(${page + 1}${extraArgs ? ',' + extraArgs : ''})">Next →</button>
+    </div>
+  `;
+}
+
+// ==================== SYSTEM STATUS ====================
+async function renderSystem() {
+  setBreadcrumb('System Status');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = `
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Server Status & Logs</h1>
+        <div class="page-subtitle">Live Docker Containers and system telemetry.</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;margin-bottom:16px">
+      <button class="btn btn-secondary" onclick="renderSystem()">🔄 Refresh Stats</button>
+    </div>
+    <div id="system-container"><div class="loading-spinner"></div></div>
+  `;
+
+  try {
+    const data = await api('./api/system/containers');
+    document.getElementById('system-container').innerHTML = `
+      <div class="table-container">
+        <table class="data-table">
+          <thead><tr><th>Container ID</th><th>Name</th><th>Status</th><th>State</th><th>Actions</th></tr></thead>
+          <tbody>
+            ${data.containers.map(c => `
+              <tr>
+                <td class="mono">${c.id}</td>
+                <td><strong>${c.name}</strong></td>
+                <td>${c.status}</td>
+                <td><span class="status-badge ${c.state === 'running' ? 'created' : 'banned'}">${c.state.toUpperCase()}</span></td>
+                <td><button class="btn btn-secondary btn-sm" onclick="viewContainerLogs('${c.id}', '${c.name}')">View Logs</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  } catch (err) {
+    document.getElementById('system-container').innerHTML = `<p style="color:var(--danger)">Error: ${err.message}</p>`;
+  }
+}
+
+async function viewContainerLogs(id, name) {
+  setBreadcrumb('System Status / Logs');
+  const mc = document.getElementById('main-content');
+  mc.innerHTML = `
+    <div class="page-header">
+      <button class="btn btn-secondary btn-sm" onclick="renderSystem()">← Back to Status</button>
+      <h1 class="page-title" style="margin-left:16px;display:inline">Logs: <span style="color:var(--accent)">${name}</span></h1>
+    </div>
+    <div id="logs-container"><div class="loading-spinner"></div></div>
+  `;
+
+  try {
+    const data = await api(`./api/system/logs/${id}`);
+    document.getElementById('logs-container').innerHTML = `
+      <div style="background:#09090b;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:12px;height:calc(100vh - 250px);overflow-y:auto;font-family:monospace;font-size:12px;color:#a8b2c1;white-space:pre-wrap;word-break:break-all">
+        ${data.logs.join('\n') || 'No logs available.'}
+      </div>
+    `;
+    const logBox = document.getElementById('logs-container').firstElementChild;
+    logBox.scrollTop = logBox.scrollHeight;
+  } catch (err) {
+    document.getElementById('logs-container').innerHTML = `<p style="color:var(--danger)">Error: ${err.message}</p>`;
+  }
+}
+
+// ==================== INIT ====================
+checkAuth();
+</script>
+</body>
+</html>

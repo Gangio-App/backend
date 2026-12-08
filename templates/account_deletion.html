@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>Confirm account deletion</title>
+</head>
+<body style="margin:0;padding:0;background-color:#2b233a;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Confirm that you want to delete your Gangio account.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#2b233a;">
+  <tr>
+    <td align="center" style="padding:40px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;background-color:#362d47;border-radius:20px;">
+        <tr>
+          <td align="center" style="padding:40px 40px 8px 40px;">
+            <a href="{{ app_url }}" target="_blank" style="text-decoration:none;">
+              <img src="{{ logo_url }}" width="150" alt="gangio" style="display:block;width:150px;max-width:150px;height:auto;border:0;outline:none;color:#c26cab;font-family:Arial,sans-serif;font-size:32px;font-weight:900;font-style:italic;">
+            </a>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:24px 40px 0 40px;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+            <h1 style="margin:0 0 16px 0;color:#ffffff;font-size:24px;line-height:32px;font-weight:700;">Confirm account deletion</h1>
+            <p style="margin:0 0 32px 0;color:#b9bbbe;font-size:16px;line-height:24px;">You asked to delete your Gangio account. Once confirmed, your account and its data will be permanently removed.</p>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:0 40px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" bgcolor="#d14b5a" style="border-radius:12px;">
+                  <a href="{{ url }}" target="_blank" style="display:inline-block;padding:14px 32px;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:16px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:12px;">Delete My Account</a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:32px 40px 0 40px;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:12px;line-height:18px;color:#72767d;">
+            If you didn't request this, do not click the button and change your password right away.<br><br>
+            Button not working? Copy this link into your browser:<br>
+            <a href="{{ url }}" target="_blank" style="color:#ba6ba1;text-decoration:none;word-break:break-all;">{{ url }}</a>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:32px 40px 40px 40px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr><td style="border-top:1px solid #4a3f5e;font-size:0;line-height:0;">&nbsp;</td></tr>
+            </table>
+            <p style="margin:24px 0 0 0;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:12px;line-height:18px;color:#72767d;">
+              This email was sent to {{ email }} by <a href="{{ app_url }}" target="_blank" style="color:#ba6ba1;text-decoration:none;">Gangio</a>.<br>
+              Your space, your community.
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

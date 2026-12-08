@@ -29,6 +29,14 @@
 		reverse_proxy http://admin-panel:3200
 	}
 
+	route /api/inbox/public* {
+		reverse_proxy http://admin-panel:3200
+	}
+
+	route /api/changelog/public* {
+		reverse_proxy http://admin-panel:3200
+	}
+
 	route /api/referrals/public* {
 		reverse_proxy http://admin-panel:3200
 	}

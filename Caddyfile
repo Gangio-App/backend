@@ -41,6 +41,10 @@
 		reverse_proxy http://admin-panel:3200
 	}
 
+	route /api/social/public* {
+		reverse_proxy http://admin-panel:3200
+	}
+
 	route /api* {
 		uri strip_prefix /api
 		reverse_proxy http://api:14702 {

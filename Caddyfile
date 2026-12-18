@@ -61,6 +61,17 @@
 
 	route /autumn* {
 		uri strip_prefix /autumn
+		@sized {
+			method GET
+			path_regexp ^/(avatars|icons|banners|attachments)/[a-zA-Z0-9_-]{20,128}$
+			query width=64 width=128 width=256 width=512 width=960
+		}
+		reverse_proxy @sized previews:8080 autumn:14704 {
+			lb_policy first
+			fail_duration 5s
+			lb_try_duration 2s
+			header_down Location "^/" "/autumn/"
+		}
 		reverse_proxy http://autumn:14704 {
 			header_down Location "^/" "/autumn/"
 		}

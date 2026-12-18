@@ -118,6 +118,15 @@ services:
         target: /Revolt.toml
     restart: always
 
+  previews:
+    build: ./services/previews
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+
   # File server
   autumn:
     image: ghcr.io/stoatchat/file-server:v0.11.1

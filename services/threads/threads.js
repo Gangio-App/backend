@@ -87,6 +87,70 @@ module.exports = function registerThreads(app, { auth, col, big, publishEvent, c
     if (srv) await publishEvent(serverId, { type: "ServerUpdate", id: serverId, data: { channels: srv.channels }, clear: [] }).catch(() => {});
   }
 
+  // Per-channel settings. Read only through the same authenticated channel checks as threads.
+  route("/api/social/public/thread/options", async (req, res) => {
+    const user = await auth(req, res); if (!user) return;
+    const ch = await col("channels").findOne({ _id: String(req.body.channel || ""), channel_type: "TextChannel" });
+    const server = ch?.server && await col("servers").findOne({ _id: ch.server });
+    if (!server || !await allowed(user, server, ch)) return res.sendStatus(403);
+    const options = req.body.options;
+    if (options !== undefined) {
+      if (!await canManage(user, server)) return res.sendStatus(403);
+      if (!Array.isArray(options?.tags) || options.tags.length > 20 ||
+          options.tags.some(tag => typeof tag !== "string" || !/^[\p{L}\p{N}_-]{1,24}$/u.test(tag)) ||
+          ![0,24,72,168].includes(options.archiveHours) || typeof options.hideDownloads !== "boolean")
+        return res.status(400).json({error:"Invalid channel options"});
+      await col("thread_options").updateOne({_id:ch._id}, {$set:{
+        server:server._id, tags:[...new Set(options.tags)], archiveHours:options.archiveHours,
+        hideDownloads:options.hideDownloads, updated:new Date()
+      }}, {upsert:true});
+    }
+    const saved = await col("thread_options").findOne({_id:ch._id});
+    res.set("cache-control","no-store").json({tags:saved?.tags || [], archiveHours:saved?.archiveHours || 0, hideDownloads:!!saved?.hideDownloads});
+  });
+
+  route("/api/social/public/thread/suppress", async (req,res) => {
+    const user = await auth(req,res); if (!user) return;
+    const ch = await col("channels").findOne({_id:String(req.body.channel || ""), channel_type:"TextChannel"});
+    const server = ch?.server && await col("servers").findOne({_id:ch.server});
+    if (!server || !await allowed(user, server, ch, true)) return res.sendStatus(403);
+    const id = String(req.body.message || "");
+    const result = await col("messages").updateOne({_id:id,channel:ch._id,author:user,"embeds.0":{$exists:true}},{$set:{embeds:[]}});
+    if (!result.modifiedCount) return res.sendStatus(404);
+    await publishEvent(ch._id,{type:"MessageUpdate",id,channel:ch._id,data:{embeds:[]},clear:[]});
+    res.json({ok:true});
+  });
+
+  // Only opt-in parents are scanned. A simultaneous reply or moderator change cancels the close.
+  let archiving = false;
+  async function archiveIdle() {
+    if (archiving) return;
+    archiving = true;
+    try {
+      for await (const option of col("thread_options").find({archiveHours:{$gt:0}})) {
+        const deadline = Date.now() - option.archiveHours * 3600000;
+        for await (const record of col("threads").find({parent:option._id,server:option.server,at:{$lte:new Date(deadline)}})) {
+          if (record.reopenedAt > new Date(deadline)) continue;
+          const ch = await col("channels").findOne({_id:record._id});
+          const m = ch && THREAD.exec(ch.description || "");
+          if (!m || m[1] !== record.parent || m[2] !== record.creator || m[3].includes("c") ||
+              (record.private ? ch.channel_type !== "Group" : ch.server !== record.server)) continue;
+          const last = ch.last_message_id;
+          if (last) {
+            if (!ROLE_ID.test(last)) continue;
+            const time = [...last.slice(0,10)].reduce((acc,c) => acc*32 + T_ULID.indexOf(c),0);
+            if (time > deadline) continue;
+          }
+          const description = threadDesc(record.parent,record.creator,[...m[3]+"c"].sort().join(""));
+          const result = await col("channels").updateOne({_id:record._id,description:ch.description,last_message_id:last ?? null},{$set:{description}});
+          if (result.modifiedCount) await publishEvent(record.private ? ch._id : record.server,
+            {type:"ChannelUpdate",id:ch._id,data:{description},clear:[]});
+        }
+      }
+    } finally { archiving = false; }
+  }
+  setInterval(() => archiveIdle().catch(e => console.error("Thread archive failed",e.message)), 300000).unref();
+
   // Thread (public or private) with its parent, creator, flags and server
   async function loadThread(id) {
     const ch = await col("channels").findOne({ _id: String(id || ""), channel_type: { $in: ["TextChannel", "Group"] } });
@@ -297,6 +361,7 @@ module.exports = function registerThreads(app, { auth, col, big, publishEvent, c
       }
     }
     flags = [...new Set(flags)].sort().join("");
+    if (b.closed === false) await col("threads").updateOne({_id:t.ch._id},{$set:{reopenedAt:new Date()}});
     set.description = data.description = threadDesc(t.parent, t.creator, flags);
     await col("channels").updateOne({ _id: t.ch._id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
     await publishEvent(t.private ? t.ch._id : t.ch.server, { type: "ChannelUpdate", id: t.ch._id, data, clear }).catch(() => {});

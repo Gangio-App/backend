@@ -141,6 +141,10 @@ app.get('/bots', async (req, res) => {
       filter.discoverable = { $in: [true, 'true', 1] };
     }
 
+    if (req.query.id !== undefined) {
+      if (typeof req.query.id !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(req.query.id)) return res.sendStatus(400);
+      filter._id = req.query.id;
+    }
     const botsCol = db().collection('bots');
     const usersCol = db().collection('users');
 
@@ -185,6 +189,11 @@ app.get('/bots', async (req, res) => {
       userById.set(String(u._id), u);
     }
 
+    const counts = await db().collection('server_members').aggregate([
+      { $match: { '_id.user': { $in: botIds } } },
+      { $group: { _id: '$_id.user', count: { $sum: 1 } } },
+    ]).toArray();
+    const countsByBot = new Map(counts.map(row => [row._id, row.count]));
     const bots = [];
     for (const b of botDocs) {
       const id = String(b._id);
@@ -195,6 +204,7 @@ app.get('/bots', async (req, res) => {
       const avatar = extractFileId(u?.avatar);
 
       bots.push({
+        serverCount: countsByBot.get(id) ?? 0,
         id,
         username: username ? String(username) : id,
         description: description ? String(description) : undefined,

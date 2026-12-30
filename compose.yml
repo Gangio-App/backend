@@ -241,9 +241,8 @@ services:
     env_file:
       - secrets.env
     environment:
-      - SPOTIFY_CLIENT_ID=1c3e239518c74651a4e758e37be6947d
-      - SPOTIFY_CLIENT_SECRET=bf260431ad614924ada02bdfafc0d3b3
-      - SPOTIFY_REDIRECT_URI=https://gangio.pro/api/spotify/callback
+      # Keep the matching SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET in secrets.env.
+      - SPOTIFY_REDIRECT_URI=https://gangio.chromemt2.fun/api/spotify/callback
       - MONGODB_URI=mongodb://database:27017/revolt
     depends_on:
       database:

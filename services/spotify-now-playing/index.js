@@ -71,6 +71,20 @@ async function refreshSpotifyToken(tokenDoc) {
     }
 }
 
+// Keep OAuth authorization aligned with the server-side token exchange.
+app.get('/authorize', (req, res) => {
+    const { userId } = req.query;
+    if (typeof userId !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(userId)) {
+        return res.status(400).send('Invalid user');
+    }
+    if (!CLIENT_ID || !CLIENT_SECRET || !REDIRECT_URI) return res.sendStatus(503);
+    const params = new URLSearchParams({
+        client_id: CLIENT_ID, response_type: 'code', redirect_uri: REDIRECT_URI,
+        scope: 'user-read-currently-playing', state: userId
+    });
+    res.set('Cache-Control', 'no-store').redirect('https://accounts.spotify.com/authorize?' + params);
+});
+
 // OAuth Callback
 app.get('/callback', async (req, res) => {
     const { code, state } = req.query; // 'state' should be the userId passed during initial auth redirect

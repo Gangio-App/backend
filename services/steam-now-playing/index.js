@@ -22,6 +22,7 @@ if (!STEAM_API_KEY) {
 // MongoDB Schemas
 const steamLinkSchema_v2 = new mongoose.Schema({
   userId: { type: String, required: true, unique: true },
+  personaName: String,
   steamId: { type: String, required: true }
 }, { collection: 'steamlinks' }); // Explicitly use steamlinks collection
 
@@ -195,7 +196,7 @@ app.get('/callback', async (req, res) => {
     const claimedId = req.query['openid.claimed_id'];
     const steamId = extractSteamIdFromClaimedId(claimedId);
     if (!steamId) return res.status(400).send('Unable to extract SteamID');
-    await SteamLinkModel.findOneAndUpdate({ userId: state }, { userId: state, steamId }, { upsert: true });
+    await SteamLinkModel.findOneAndUpdate({ userId: state }, { $set: { userId: state, steamId }, $unset: { personaName: 1 } }, { upsert: true });
     res.send(`
 <!DOCTYPE html>
 <html lang="en">
@@ -415,6 +416,10 @@ app.get('/nowplaying/:userId', async (req, res) => {
     const player = response.data?.response?.players?.[0];
     if (!player) return res.json({ isPlaying: false });
 
+    if (player.personaname && player.personaname !== link.personaName) {
+      await SteamLinkModel.updateOne({ userId, steamId: link.steamId },
+        { $set: { personaName: player.personaname } }).catch(() => {});
+    }
     const result = { isPlaying: false, recent: [] };
 
     if (player.gameid) {

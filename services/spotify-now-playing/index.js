@@ -11,6 +11,9 @@ app.use(express.json());
 // MongoDB Schema
 const spotifyTokenSchema = new mongoose.Schema({
     userId: { type: String, required: true, unique: true },
+    profileId: String,
+    profileName: String,
+    profileChecked: Date,
     accessToken: String,
     refreshToken: String,
     expiresAt: Date
@@ -112,6 +115,7 @@ app.get('/callback', async (req, res) => {
         await SpotifyToken.findOneAndUpdate(
             { userId: state },
             {
+                profileId: null, profileName: null, profileChecked: null,
                 accessToken: access_token,
                 refreshToken: refresh_token,
                 expiresAt: new Date(Date.now() + expires_in * 1000)
@@ -257,6 +261,24 @@ app.get('/nowplaying/:userId', async (req, res) => {
             token = await refreshSpotifyToken(tokenDoc);
         }
 
+        // Resolve the public profile once per day, including accounts linked before this feature.
+        if (!tokenDoc.profileChecked || Date.now() - tokenDoc.profileChecked.getTime() > 86400000) {
+            const claim = await SpotifyToken.updateOne(
+                { _id: tokenDoc._id, accessToken: token, profileChecked: tokenDoc.profileChecked ?? null },
+                { $set: { profileChecked: new Date() } });
+            if (claim.modifiedCount) {
+                try {
+                    const { data } = await axios.get('https://api.spotify.com/v1/me', {
+                        headers: { Authorization: 'Bearer ' + token }, timeout: 2500
+                    });
+                    if (data.id) await SpotifyToken.updateOne({ _id: tokenDoc._id, accessToken: token },
+                        { $set: { profileId: data.id, profileName: data.display_name || data.id } });
+                } catch {
+                    await SpotifyToken.updateOne({ _id: tokenDoc._id, accessToken: token },
+                        { $set: { profileChecked: new Date(Date.now() - 86100000) } });
+                }
+            }
+        }
         // Use 'currently-playing' to get just the track
         let response = await axios.get('https://api.spotify.com/v1/me/player/currently-playing', {
             headers: { 'Authorization': `Bearer ${token}` }

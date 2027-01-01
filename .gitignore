@@ -12,3 +12,5 @@ compose.override.yml
 compose.override.yml.old
 
 services/admin-panel/
+
+kick.env
